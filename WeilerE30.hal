@@ -25,6 +25,7 @@ addf    hm2_[MESA](BOARD).0.write   servo-thread
 # DPLL TIMER
 setp    hm2_[MESA](BOARD).0.dpll.01.timer-us        -50
 setp    hm2_[MESA](BOARD).0.stepgen.timer-number    1
+setp    hm2_[MESA](BOARD).0.encoder.timer-number    1
 
 #*******************
 #  AXIS X JOINT 0
