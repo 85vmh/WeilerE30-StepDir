@@ -83,20 +83,30 @@ net prg.aborted             =>  TeachInLathe.app-status.program-aborted
 
 # Tool change will be confirmed by cycle start. 
 
-net tool:change     <=  iocontrol.0.tool-change
-net tool:change     =>  program-state.0.toolChange  
-net tool:change     =>  TeachInLathe.tool-change.change
+net tool.change     <=  iocontrol.0.tool-change
+net tool.change     =>  program-state.0.toolChange  
+net tool.change     =>  TeachInLathe.tool-change.change
 
 net tool.changed    <=  program-state.0.toolChanged
 net tool.changed    =>  iocontrol.0.tool-changed
-net tool:changed    =>  TeachInLathe.tool-change.changed
+net tool.changed    =>  TeachInLathe.tool-change.changed
 
-net tool:number     iocontrol.0.tool-prep-number    =>  TeachInLathe.tool-change.number
-net tool:prepare    iocontrol.0.tool-prepare        =>  iocontrol.0.tool-prepared
+net tool.number     iocontrol.0.tool-prep-number    =>  TeachInLathe.tool-change.number
+net tool.prepare    iocontrol.0.tool-prepare        =>  iocontrol.0.tool-prepared
 
 # Tool change position set on the Manual Turning tab (machine coordinates, X a radius).
 # With enable off, M6 goes to [EMCIO]TOOL_CHANGE_POSITION. TeachInLathe's pins are listed
 # first, so a position the app has already set is not overwritten by iocontrol's INI defaults.
-net tool:change-pos-x       TeachInLathe.tool-change.position.x         iocontrol.0.tool-change-pos-x
-net tool:change-pos-z       TeachInLathe.tool-change.position.z         iocontrol.0.tool-change-pos-z
-net tool:change-pos-enable  TeachInLathe.tool-change.position.enable    iocontrol.0.tool-change-pos-enable
+net tool.change-pos-x       TeachInLathe.tool-change.position.x         iocontrol.0.tool-change-pos-x
+net tool.change-pos-z       TeachInLathe.tool-change.position.z         iocontrol.0.tool-change-pos-z
+net tool.change-pos-enable  TeachInLathe.tool-change.position.enable    iocontrol.0.tool-change-pos-enable
+
+# Tool correction at an M1 (subroutines/m1_remap.ngc): armed on the screen while
+# the program waits there, written by the remap with G10 L1 after Cycle Start.
+# motmod: num_aio >= 2, num_dio >= 4 (its defaults: 4 and 4). motion.digital-in-00
+# (Optional Stop) and -01 (spindle at speed) are netted in custom.hal.
+net offset-correction.x           TeachInLathe.inspect.correction-x       =>  motion.analog-in-00
+net offset-correction.z           TeachInLathe.inspect.correction-z       =>  motion.analog-in-01
+net offset-correction.apply       TeachInLathe.inspect.correction-apply   =>  motion.digital-in-02
+net offset-correction.applied     motion.digital-out-02                   =>  TeachInLathe.inspect.correction-applied
+net tl-inspect-stop               motion.digital-out-03                   =>  TeachInLathe.inspect.at-stop
