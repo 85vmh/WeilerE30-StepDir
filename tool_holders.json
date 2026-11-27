@@ -7,7 +7,8 @@
             "x_touched": true,
             "z_touched": true,
             "z_offset_place": null,
-            "last_loaded": 1792633603.2193708
+            "center_x_offset": null,
+            "last_loaded": 1795710736.3700259
         },
         {
             "tool_holder_id": 2,
@@ -16,7 +17,8 @@
             "x_touched": true,
             "z_touched": true,
             "z_offset_place": null,
-            "last_loaded": 1792633604.4913504
+            "center_x_offset": null,
+            "last_loaded": 1794935750.162849
         },
         {
             "tool_holder_id": 3,
@@ -25,34 +27,38 @@
             "x_touched": true,
             "z_touched": true,
             "z_offset_place": "-1",
-            "last_loaded": 1792633605.2824779
+            "center_x_offset": null,
+            "last_loaded": 1795799140.7534878
         },
         {
             "tool_holder_id": 4,
             "orientation": "radial",
-            "cutting_tool_id": null,
-            "x_touched": false,
-            "z_touched": false,
+            "cutting_tool_id": 3,
+            "x_touched": true,
+            "z_touched": true,
             "z_offset_place": null,
-            "last_loaded": null
+            "center_x_offset": null,
+            "last_loaded": 1795716846.70513
         },
         {
             "tool_holder_id": 5,
             "orientation": "axial",
-            "cutting_tool_id": null,
-            "x_touched": false,
-            "z_touched": false,
+            "cutting_tool_id": 11,
+            "x_touched": true,
+            "z_touched": true,
             "z_offset_place": null,
-            "last_loaded": null
+            "center_x_offset": 33.98468,
+            "last_loaded": 1793923174.8078322
         },
         {
             "tool_holder_id": 6,
             "orientation": "radial",
-            "cutting_tool_id": null,
-            "x_touched": false,
-            "z_touched": false,
+            "cutting_tool_id": 5,
+            "x_touched": true,
+            "z_touched": true,
             "z_offset_place": null,
-            "last_loaded": null
+            "center_x_offset": null,
+            "last_loaded": 1794939483.8744533
         }
     ],
     "current_loaded_tool": 3

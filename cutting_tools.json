@@ -33,10 +33,10 @@
             "size": "16",
             "radius": "04"
         },
-        "orientation": 6,
-        "front_angle": 72.5,
-        "back_angle": 72.5,
-        "spindle_direction": 4
+        "orientation": 2,
+        "front_angle": 93.0,
+        "back_angle": 52.0,
+        "spindle_direction": 3
     },
     {
         "cutting_tool_id": 4,
@@ -64,15 +64,15 @@
             "size": "09",
             "radius": "04"
         },
-        "orientation": 6,
-        "front_angle": 5.0,
+        "orientation": 3,
+        "front_angle": 95.0,
         "back_angle": 5.0,
         "solid_body": {
             "tip_angle": 50.0,
             "diameter": 10.0,
             "max_radial_undercut": 6.0
         },
-        "spindle_direction": 4
+        "spindle_direction": 3
     },
     {
         "cutting_tool_id": 6,
@@ -127,8 +127,8 @@
     {
         "cutting_tool_id": 11,
         "type": "drilling",
-        "diameter": 6.8,
-        "tip_angle": 118.0,
+        "diameter": 10.0,
+        "tip_angle": 120.0,
         "twist_direction": "right_hand",
         "spindle_direction": 3
     },

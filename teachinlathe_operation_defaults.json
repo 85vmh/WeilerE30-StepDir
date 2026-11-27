@@ -1,0 +1,71 @@
+{
+  "facing": {
+    "cutting_parameters": {
+      "doc": 1.2,
+      "retract": 1.0
+    },
+    "m1_parameters": {
+      "include_m1": false,
+      "inspect_position": "G28"
+    },
+    "speeds_and_feeds": {
+      "css_max_speed": 1250,
+      "css_value": 90,
+      "feed_rate": 0.3,
+      "mode": "css",
+      "rpm_value": 1000
+    }
+  },
+  "parting": {
+    "parting_parameters": {
+      "x_clearance": 2.0
+    },
+    "speeds_and_feeds": {
+      "css_max_speed": 1500,
+      "css_value": 80,
+      "feed_rate": 0.05,
+      "feed_rate_2": 0.02,
+      "mode": "css",
+      "rpm_value": 500
+    }
+  },
+  "profileContour.od": {
+    "m1_parameters": {
+      "include_m1": true,
+      "inspect_position": "G28"
+    },
+    "passes_count": 2,
+    "speeds_and_feeds": {
+      "css_max_speed": 1250,
+      "css_value": 90,
+      "feed_rate": 0.2,
+      "mode": "css",
+      "rpm_value": 1000
+    }
+  },
+  "profileRoughing.od": {
+    "cutting_parameters": {
+      "doc": 1.2,
+      "retract": 1.0
+    },
+    "m1_parameters": {
+      "include_m1": true,
+      "inspect_position": "G28"
+    },
+    "profile_roughing_strategy": {
+      "diagonal_angle": 45.0,
+      "pass_type": "axial"
+    },
+    "speeds_and_feeds": {
+      "css_max_speed": 1250,
+      "css_value": 90,
+      "feed_rate": 0.4,
+      "mode": "css",
+      "rpm_value": 1000
+    },
+    "stock_to_leave": {
+      "axial": 0.3,
+      "radial": 1.0
+    }
+  }
+}

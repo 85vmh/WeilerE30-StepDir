@@ -1,1 +1,1 @@
-sig+sp.is-oriented sig+sp.orient-delay sig+spindle-sync sig+sp.orient-enable sig+and.should-orient sig+sp.enable sig+sp.at-speed sig+delayed-enable
+sig+sp.is-oriented sig+sp.orient-active sig+sp.orient-failed sig+sp.orient-state sig+sp.orient-poserr sig+sp.orient-target sig+sp.revs sig+sp.vel-fb-rpm sig+sp.gearbox-in sig+spindir sig+sp.referenced sig+sp.angle sig+sp.enable sig+spindle-sync

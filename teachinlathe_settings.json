@@ -1,6 +1,8 @@
 {
-  "interface.hide-pointer": true,
+  "interface.hide-pointer": false,
   "interface.show-touches": true,
   "machine.jog.linear-speed": 6000.0,
+  "machine.tool-change-position.x": 141.78478888398718,
+  "machine.tool-change-position.z": 288.56424985612944,
   "rapid_speeds.percentage": 100
 }

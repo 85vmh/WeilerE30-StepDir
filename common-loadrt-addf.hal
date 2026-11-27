@@ -10,24 +10,20 @@
 # The values after the names= must be specified without spaces between them
 #**************************
 
-loadrt not      names=not.machine-on,not.sp-on,not.sp-orient,not.index-pulse,not.sp-inhibit
+loadrt not      names=not.machine-on,not.index-pulse,not.sp-inhibit
 loadrt mult2    names=divider,pulsediv-x,pulsediv-z,mult.sp-pulse,mult.sign
-loadrt mux2     names=mux.gearbox,mux.value-switch,mux.off-delay,mux.sign
-loadrt and2     names=and.on-at-speed,and.should-orient,and.x-mpg-enable,and.z-mpg-enable,and.mpg-allowed,and.sp-enable
-loadrt or2      names=or.sp-enable,or.sp-inhibit
+loadrt mux2     names=mux.gearbox,mux.sign
+loadrt and2     names=and.on-at-speed,and.x-mpg-enable,and.z-mpg-enable,and.mpg-allowed,and.sp-enable
+loadrt or2      names=or.sp-inhibit
 
 addf    not.machine-on          servo-thread
-addf    not.sp-on               servo-thread
-addf    not.sp-orient           servo-thread
 addf    not.index-pulse         servo-thread
 addf    not.sp-inhibit          servo-thread
 
 addf    and.on-at-speed         servo-thread
-addf    and.should-orient       servo-thread
 addf    and.x-mpg-enable        servo-thread
 addf    and.z-mpg-enable        servo-thread
 addf    and.mpg-allowed         servo-thread
 addf    and.sp-enable           servo-thread
 
-addf    or.sp-enable	        servo-thread
 addf    or.sp-inhibit           servo-thread

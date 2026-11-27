@@ -43,6 +43,10 @@ set ::watchlist {
     sig+jog-counts-x
     pin+halui.feed-override.value
     pin+spindle.0.at-speed
+    pin+hm2_eth.realtime-init.tmax
+    pin+hm2_eth.realtime-init.tmax-increased
+    pin+hm2_7i95.0.write.time
+    pin+hm2_7i95.0.write.tmax-increased
 }
 set ::workmode watchhal
 set ::watchInterval 10

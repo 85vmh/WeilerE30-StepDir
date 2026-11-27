@@ -1,0 +1,339 @@
+component weiler_orient "Orient the spindle to a fixed angle while it decelerates (every stop and M19), for a VFD driven spindle";
+
+/* ===== Inputs from motion / machine ===== */
+pin in  bool   spindleOn            "spindle.0.on";
+pin in  bool   forward              "spindle.0.forward (direction while running)";
+pin in  bool   m19Request           "spindle.0.orient";
+pin in  real   m19Angle             "spindle.0.orient-angle (degrees)";
+pin in  si32   m19Mode              "spindle.0.orient-mode";
+pin in  bool   machineOn            "machine-is-on";
+pin in  bool   inhibit              "spindle inhibit (or.sp-inhibit.out)";
+pin in  bool   coverOpened          "in.chuck-cover (1 = open)";
+
+/* ===== Orient-on-stop settings ===== */
+pin in  bool   autoEnable = 0       "Orient automatically after every spindle stop";
+pin in  real   stopAngle = 0.0      "Angle (degrees, index referenced) to orient to after a stop; later driven by the UI";
+pin in  si32   stopMode = 0         "Direction when starting from standstill: 0 shortest, 1 position increasing, 2 position decreasing";
+
+/* ===== Feedback ===== */
+pin in  bool   referenced           "sp-angle.referenced: the index pulse has been seen";
+pin in  real   position             "encoder position, revolutions (sp.revs)";
+pin in  real   velocityRps          "encoder velocity, rev/s, signed like position";
+pin in  real   velCmd               "normal speed command, rpm, unsigned (limit.speed.out)";
+
+/* ===== Tuning ===== */
+pin in  real   orientRpm = 60.0     "Speed the VFD ramps down to before orienting; also the max speed while orienting";
+pin in  real   decel = 200.0        "Spindle rpm/s used for the stopping profile; keep below what the VFD ramp can do";
+pin in  real   minRpm = 3.0         "Minimum speed commanded while outside tolerance (VFD dead zone)";
+pin in  real   lagTime = 0.09       "Seconds from speed command to encoder response (VFD + SPINX1A); control uses position + velocity * lagTime";
+pin in  real   finalGain = 0.8      "Max rpm per degree of (predicted) error near the target; keep 6*finalGain*lagTime well below 1.5";
+pin in  si32   maxReversals = 4     "Give up hunting after this many direction changes (speed is halved on each)";
+pin in  real   deadRpm = 5.0        "Added to every non-zero orient command: speed the VFD loses in its analog dead zone";
+pin in  real   boostRate = 30.0     "rpm/s added while the spindle stands still short of the target (breakaway)";
+pin in  real   boostMax = 25.0      "Max breakaway boost, rpm";
+pin in  real   stallTime = 0.5      "Seconds standing still at boostMax before giving up (drive is released)";
+pin in  real   tolerance = 1.0      "Degrees";
+pin in  real   stopRps = 0.1        "Spindle is considered stopped below this speed (rev/s)";
+pin in  real   holdTime = 0.3       "Seconds the angle must stay within tolerance (and stopped) before finishing";
+pin in  real   decelTimeout = 15.0  "Seconds allowed to ramp down to orientRpm";
+pin in  real   orientTimeout = 8.0  "Seconds allowed to reach the angle";
+pin in  bool   allowReverse = 1     "Allow a slow correction backwards after an overshoot";
+pin in  bool   posIsForward = 1     "1 if spindle FORWARD makes the encoder position increase";
+
+/* ===== Outputs ===== */
+pin out bool   driveEnable          "-> and.sp-enable.in0 (pwmgen enable + VFD run)";
+pin out real   speedOut             "-> scale.gearbox.in (rpm, unsigned)";
+pin out bool   dirForward           "-> spindle direction output";
+pin out real   orientAngle          "Angle of the current/last cycle (degrees)";
+pin out real   targetPos            "Target position, revolutions";
+pin out real   poserr               "target - position, degrees (for halscope)";
+pin out bool   isOriented           "-> spindle.0.is-oriented";
+pin out si32   faultCode            "-> spindle.0.orient-fault: 0 ok, 1 not referenced, 2 aborted, 3 decel timeout, 4 orient timeout, 5 hunting (too many reversals), 6 stalled";
+pin out bool   active               "Orient cycle in progress (decel or orient)";
+pin out bool   fault                "The last orient cycle failed";
+pin out si32   state                "0 idle, 1 run, 2 decel, 3 orient, 4 done, 5 fault";
+
+variable int    last_on = 0;
+variable int    last_m19 = 0;
+variable int    from_m19 = 0;
+variable int    last_dir = 1;
+variable int    in_pos = 0;
+variable int    mode = 0;
+variable double timer = 0.0;
+variable double hold = 0.0;
+variable int    cmd_sign = 0;
+variable int    reversals = 0;
+variable double gscale = 1.0;
+variable double cmd_u = 0.0;
+variable double boost = 0.0;
+variable double still = 0.0;
+
+function _ "Run the orient-on-stop state machine";
+license "GPLv2";
+author  "vasi";
+
+description """
+Owns the spindle drive while it stops and orients, orienting *on the fly*.
+
+*RUN*: the spindle is on; *velCmd* and *forward* are passed straight through.
+
+When the spindle is switched off (M5, the selector to neutral, any stop) and
+*autoEnable* is set, or when M19 is requested, the cycle starts:
+
+*DECEL*: the drive stays enabled, the direction is kept and the speed command
+drops to *orientRpm*, so the VFD ramps down to it.
+
+*ORIENT*: as soon as the spindle is at or below *orientRpm*, the target is the
+next position (in the direction of travel) whose angle is *orientAngle* and
+which is far enough away to stop with *decel*. The speed command is then
+min(orientRpm, sqrt(2 * decel * distance)), at least *minRpm* while outside
+*tolerance*, and 0 inside it, so the spindle slows down and stops on the
+angle without stopping first. It is recomputed from the encoder every period,
+so it corrects itself if the VFD lags. From standstill (M19 on a stopped
+spindle) the direction comes from the mode instead.
+
+*DONE*: once within tolerance and stopped for *holdTime*, the drive is
+disabled. *isOriented* stays high while M19 is still requested.
+
+The cycle is abandoned (drive disabled) if the spindle is switched on again,
+the machine goes off, the spindle is inhibited or the chuck cover is opened;
+it never restarts by itself afterwards.
+
+The encoder must have seen its index pulse (*referenced*); the angle is the
+same index referenced angle shown by *spindle_angle*.
+""";
+
+;;
+#include <rtapi_math.h>
+
+enum { S_IDLE = 0, S_RUN, S_DECEL, S_ORIENT, S_DONE, S_FAULT };
+
+static double norm_angle(double a)
+{
+    a = fmod(a, 360.0);
+    if (a < 0.0) a += 360.0;
+    return a;
+}
+
+/* first position with fractional part 'frac' that is at least 'dmin'
+   away from 'pos' in direction 'dir' (+1/-1) */
+static double next_target(double pos, double frac, int dir, double dmin)
+{
+    double t = floor(pos) + frac;
+    if (dir > 0) {
+        while (t < pos + dmin) t += 1.0;
+        while (t - 1.0 >= pos + dmin) t -= 1.0;
+    } else {
+        while (t > pos - dmin) t -= 1.0;
+        while (t + 1.0 <= pos - dmin) t += 1.0;
+    }
+    return t;
+}
+
+FUNCTION(_)
+{
+    int st = state;
+    int abort_cond = !machineOn || inhibit || coverOpened;
+    int on_fall  = last_on && !spindleOn;
+    int m19_rise = m19Request && !last_m19;
+    int start = 0;
+    double vrps = fabs(velocityRps);
+    double a_rps2 = (decel > 1.0 ? decel : 1.0) / 60.0;   /* rev/s^2 */
+    double tol = tolerance / 360.0;
+    double err = 0.0, u = 0.0;
+
+    last_on  = spindleOn;
+    last_m19 = m19Request;
+
+    if (spindleOn && !m19Request) {
+        /* running (or switched on again during a cycle: abandon it) */
+        st = S_RUN;
+        last_dir = forward ? 1 : 0;
+        faultCode_set(0);
+    } else {
+        switch (st) {
+        case S_RUN:
+            if (m19Request || (on_fall && autoEnable))
+                start = 1;
+            else
+                st = S_IDLE;
+            break;
+
+        case S_IDLE:
+        case S_DONE:
+        case S_FAULT:
+            if (m19_rise)
+                start = 1;
+            else if (st == S_DONE && from_m19 && !m19Request)
+                st = S_IDLE;
+            break;
+
+        case S_DECEL:
+        case S_ORIENT:
+            if (from_m19 && !m19Request) {      /* motion cancelled M19 */
+                st = S_IDLE;
+                break;
+            }
+            if (abort_cond) {
+                faultCode_set(2);
+                st = S_FAULT;
+                break;
+            }
+            timer += fperiod;
+            if (st == S_DECEL) {
+                if (vrps * 60.0 <= orientRpm * 1.05) {
+                    double frac = orientAngle / 360.0;
+                    if (vrps > stopRps) {
+                        /* on the fly: keep turning the same way, leave room to stop */
+                        int dir = (velocityRps > 0.0) ? 1 : -1;
+                        double dmin = 1.2 * vrps * vrps / (2.0 * a_rps2) + tol;
+                        targetPos_set(next_target(position, frac, dir, dmin));
+                    } else if (mode == 1) {
+                        targetPos_set(next_target(position, frac, 1, 0.0));
+                    } else if (mode == 2) {
+                        targetPos_set(next_target(position, frac, -1, 0.0));
+                    } else {
+                        double tp = next_target(position, frac, 1, 0.0);
+                        double tn = next_target(position, frac, -1, 0.0);
+                        targetPos_set((tp - position) <= (position - tn) ? tp : tn);
+                    }
+                    st = S_ORIENT;
+                    timer = 0.0;
+                    hold = 0.0;
+                    in_pos = 0;
+                    cmd_sign = 0;
+                    reversals = 0;
+                    gscale = 1.0;
+                    cmd_u = 0.0;
+                    boost = 0.0;
+                    still = 0.0;
+                } else if (timer > decelTimeout) {
+                    faultCode_set(3);
+                    st = S_FAULT;
+                }
+            } else {
+                /* the drive answers ~lagTime late: decide on where the
+                   spindle will be, not where it is */
+                double errp, d;
+                int sgn;
+                err = targetPos - position;
+                errp = err - velocityRps * lagTime;
+                if (in_pos ? fabs(errp) > tol : fabs(errp) <= 0.5 * tol)
+                    in_pos = !in_pos;
+
+                if (in_pos || reversals > maxReversals) {
+                    u = 0.0;
+                    boost = 0.0;
+                    still = 0.0;
+                } else {
+                    d = fabs(errp);
+                    u = sqrt(2.0 * a_rps2 * d) * 60.0;              /* rpm */
+                    if (u > finalGain * d * 360.0) u = finalGain * d * 360.0;
+                    if (u > orientRpm) u = orientRpm;
+                    u *= gscale;
+                    if (u < minRpm) u = minRpm;
+                    sgn = (errp > 0.0) ? 1 : -1;
+                    if (cmd_sign != 0 && sgn != cmd_sign) {
+                        /* overshot: damp every correction */
+                        reversals++;
+                        gscale *= 0.5;
+                        boost = 0.0;
+                        if (!allowReverse) reversals = maxReversals + 1;
+                    }
+                    cmd_sign = sgn;
+                    /* standing still short of the target: VFD dead zone or
+                       breakaway torque, push harder until it moves */
+                    if (vrps < 0.02) {
+                        boost += boostRate * fperiod;
+                        if (boost > boostMax) boost = boostMax;
+                        still += fperiod;
+                    } else {
+                        boost -= boostRate * fperiod;
+                        if (boost < 0.0) boost = 0.0;
+                        still = 0.0;
+                    }
+                    if (reversals > maxReversals) u = 0.0;
+                    else u = (u + deadRpm + boost) * sgn;
+                }
+                cmd_u = u;
+
+                hold = (in_pos && vrps < stopRps && fabs(err) <= tol) ? hold + fperiod : 0.0;
+                if (hold >= holdTime) {
+                    st = S_DONE;
+                } else if (boost >= boostMax && still > stallTime) {
+                    /* will not move: release the drive instead of holding RUN */
+                    if (fabs(err) <= 2.0 * tol) {
+                        st = S_DONE;
+                    } else {
+                        faultCode_set(6);
+                        st = S_FAULT;
+                    }
+                } else if (reversals > maxReversals && vrps < stopRps) {
+                    /* stopped hunting: accept if close enough */
+                    if (fabs(err) <= 2.0 * tol) {
+                        st = S_DONE;
+                    } else {
+                        faultCode_set(5);
+                        st = S_FAULT;
+                    }
+                } else if (timer > orientTimeout) {
+                    faultCode_set(4);
+                    st = S_FAULT;
+                }
+            }
+            break;
+        }
+
+        if (start) {
+            from_m19 = m19Request ? 1 : 0;
+            orientAngle_set(norm_angle(from_m19 ? m19Angle : stopAngle));
+            mode = from_m19 ? m19Mode : stopMode;
+            timer = hold = 0.0;
+            faultCode_set(0);
+            if (abort_cond) {
+                /* never move the spindle by itself with the cover open */
+                if (from_m19) faultCode_set(2);
+                st = from_m19 ? S_FAULT : S_IDLE;
+            } else if (!referenced) {
+                faultCode_set(1);
+                st = S_FAULT;
+            } else {
+                st = S_DECEL;
+            }
+        }
+    }
+
+    /* ===== Outputs ===== */
+    state_set(st);
+    active_set(st == S_DECEL || st == S_ORIENT);
+    fault_set(st == S_FAULT);
+    driveEnable_set(st == S_RUN || st == S_DECEL || st == S_ORIENT);
+    isOriented_set(st == S_DONE && from_m19 && m19Request);
+    poserr_set((st == S_ORIENT || st == S_DONE) ? (targetPos - position) * 360.0 : 0.0);
+
+    switch (st) {
+    case S_RUN:
+        speedOut_set(fabs(velCmd));
+        dirForward_set(forward);
+        break;
+
+    case S_DECEL:
+        /* same direction, let the VFD ramp down to orientRpm */
+        speedOut_set(orientRpm);
+        dirForward_set(last_dir);
+        break;
+
+    case S_ORIENT:
+        /* cmd_u: signed rpm, positive = position increasing */
+        if (cmd_u != 0.0)
+            last_dir = ((cmd_u > 0.0) == (posIsForward ? 1 : 0)) ? 1 : 0;
+        speedOut_set(fabs(cmd_u));
+        dirForward_set(last_dir);
+        break;
+
+    default:
+        speedOut_set(0.0);
+        dirForward_set(last_dir);
+        break;
+    }
+}
