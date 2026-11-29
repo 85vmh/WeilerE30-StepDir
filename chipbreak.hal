@@ -1,0 +1,36 @@
+# Chip breaking: an oscillation of Z along the feed, locked to the spindle
+# (components/chipbreak.comp in WeilerE30-StepDir; US 8,240,234 B2), through Z's
+# external offset. Its values are the INI's [CHIPBREAK]; [AXIS_Z]OFFSET_AV_RATIO
+# gives the offset its share of Z's velocity and acceleration.
+#
+# From G-code:
+#   M68 E0 Q<feed per rev>   motion.analog-out-00 -> feed-per-rev
+#   M68 E1 Q-1 (or Q1)       motion.analog-out-01 -> direction: the feed toward Z- (Z+)
+#   M62 P0                   motion.digital-out-00 -> enable, with the next move
+#   G1 Z...                  the cut
+#   M65 P0                   off, once the cut is done (M65 waits for it)
+#   G4 P0.5                  the amplitude ramps out, the tool comes back onto the cut
+# It oscillates only while the program runs and the machine is on.
+
+loadrt chipbreak
+addf chipbreak.0 servo-thread
+
+net sp.revs                                     =>  chipbreak.0.revs
+net prg.running                                 =>  chipbreak.0.program-running
+net machine-is-on                               =>  chipbreak.0.machine-on
+net chipbreak.enable    motion.digital-out-00   =>  chipbreak.0.enable
+net chipbreak.feed      motion.analog-out-00    =>  chipbreak.0.feed-per-rev
+net chipbreak.dir       motion.analog-out-01    =>  chipbreak.0.direction
+
+setp chipbreak.0.r-af           [CHIPBREAK]R_AF
+setp chipbreak.0.waves          [CHIPBREAK]WAVES
+setp chipbreak.0.ramp-revs      [CHIPBREAK]RAMP_REVS
+setp chipbreak.0.acc-limit      [CHIPBREAK]ACC_LIMIT
+setp chipbreak.0.vel-limit      [CHIPBREAK]VEL_LIMIT
+setp chipbreak.0.max-amplitude  [CHIPBREAK]MAX_AMPLITUDE
+
+# the offset in mm: eoffset-counts is a float in this LinuxCNC
+setp axis.z.eoffset-scale   1.0
+setp axis.z.eoffset-enable  1
+net chipbreak.offset    chipbreak.0.offset      =>  axis.z.eoffset-counts
+net chipbreak.clear     chipbreak.0.clear       =>  axis.z.eoffset-clear

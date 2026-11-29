@@ -1,0 +1,138 @@
+component chipbreak "Chip breaking: an oscillation along the feed, locked to the spindle";
+
+description """
+Superimposes on one axis an oscillation along the feed (US 8,240,234 B2), through the
+axis' external offset. The chip breaks when, from one revolution to the next, the tool
+leaves less metal than the revolution before: with an oscillation of amplitude A,
+**waves** oscillations per revolution and a feed f per revolution, when
+2*A*|sin(pi*waves)| > f. With waves = N + 0.5 that is A > f/2 (r-af > 0.5); r-af
+between 1 and 2 is the practical range.
+
+The oscillation follows the spindle's position (revs), not time, so its phase from
+one revolution to the next stays the same at any speed, G96 included.
+
+It is one-sided: offset = s * A * (1 - cos(2*pi*phase)), with s against the feed
+(direction < 0, feeding toward minus: the offset is plus). The tool never goes past
+where the program puts it - into a shoulder - and comes back to it once the
+oscillation has ramped out. Peak to peak it is 2*A, as A*sin would be.
+
+The amplitude ramps in over ramp-revs revolutions when enable rises and out the same
+way when it falls - and over decay-time seconds at most, so that it comes back to zero
+with the spindle stopped as well (an abort, an M5). It is cut to what the axis'
+external offset can follow at the spindle's speed: A*w^2 <= acc-limit, A*w <= vel-limit
+(w = 2*pi*waves*speed); limited is set then, the chip may no longer break.
+
+Its offset is in machine units: to axis.N.eoffset-counts, with axis.N.eoffset-scale 1
+(the pin is a float in this LinuxCNC). clear, true while the machine is off, goes to
+axis.N.eoffset-clear.
+
+A spindle move larger than max-step in one period is taken for a reset of revs (its
+index, at G33) and skipped: the phase and the ramp go on from where they were.
+
+Two ways to turn it on. From a program: enable, feed-per-rev and direction, set by the
+G-code (M62 P0, M68 E0, M68 E1), while program-running. By hand: manual-enable - the
+Manual Turning tab's Chipbreak - while the joystick feeds Z alone (manual-feeding, one of
+manual-z-minus / manual-z-plus, not manual-angle-feed) and no program runs, at
+manual-feed-per-rev. Either way the feed is scaled by feed-override, the one in effect.
+""";
+
+pin in bool enable "Oscillate (motion.digital-out-00: M62/M64 P0 on, M63/M65 P0 off)";
+pin in bool program_running "And-ed with enable: halui.program.is-running";
+pin in bool machine_on "The machine is on; clear is its opposite";
+pin in real revs "Spindle position, in revolutions (spindle.0.revs)";
+pin in real feed_per_rev "Programmed feed, machine units per revolution (motion.analog-out-00: M68 E0)";
+pin in real direction "The feed along the axis: < 0 toward minus, > 0 toward plus, 0 none - no oscillation (motion.analog-out-01: M68 E1)";
+pin in bool manual_enable "Oscillate when feeding by hand: the Manual Turning tab's Chipbreak (TeachInLathe.joystick.chipbreak)";
+pin in bool manual_feeding "The joystick feeds (weiler-manual-mode.0.feeding)";
+pin in bool manual_z_minus "The joystick moves Z toward minus (weiler-manual-mode.0.jogZMinus)";
+pin in bool manual_z_plus "The joystick moves Z toward plus (weiler-manual-mode.0.jogZPlus)";
+pin in bool manual_angle_feed "The joystick feeds at an angle: no oscillation (TeachInLathe.joystick.is-angle-feed)";
+pin in real manual_feed_per_rev "The feed by hand, units per revolution (TeachInLathe.joystick.feed-per-rev)";
+pin in real feed_override = 1.0 "The feed override in effect, 1 = 100%";
+pin in real r_af = 1.0 "Amplitude over feed per revolution";
+pin in real waves = 0.5 "Oscillations per spindle revolution: N + 0.5 for a half-wave between revolutions";
+pin in real ramp_revs = 1.0 "Revolutions over which the amplitude ramps in and out";
+pin in real decay_time = 0.2 "Seconds at most for the amplitude to go to zero once not enabled, spindle turning or not";
+pin in real acc_limit = 0.0 "Acceleration the external offset can follow, units/s^2 (below OFFSET_AV_RATIO * MAX_ACCELERATION); 0: none";
+pin in real vel_limit = 0.0 "Velocity the external offset can follow, units/s (below OFFSET_AV_RATIO * MAX_VELOCITY); 0: none";
+pin in real max_amplitude = 0.5 "The largest amplitude ever given, units";
+pin in real max_step = 0.25 "The largest spindle move in one period taken as real, revolutions";
+pin in real speed_filter = 0.05 "Time constant of the spindle speed it works out, seconds";
+
+pin out real offset "The offset: to axis.N.eoffset-counts";
+pin out bool clear "To axis.N.eoffset-clear: the machine is off";
+pin out real amplitude "The amplitude given now, units";
+pin out real speed_rps "The spindle's speed, revolutions per second";
+pin out real frequency "The oscillation's, Hz";
+pin out bool limited "The amplitude asked for does not fit acc-limit / vel-limit";
+pin out bool active "The offset is not zero";
+
+variable double k;          // the ramp, 0..1
+variable double last_revs;
+variable double phase;      // 0..1, the oscillation's
+variable double rps;
+variable double held;       // the amplitude ramped out from
+variable double sign;       // the offset's side, kept while it ramps out
+variable int primed;
+
+function _;
+license "GPL";
+;;
+
+#include <rtapi_math.h>
+
+FUNCTION(_) {
+    double d = revs - last_revs;
+    last_revs = revs;
+    if (!primed) { d = 0; primed = 1; }
+    d = fabs(d);
+    if (d > max_step) d = 0;
+
+    double alpha = speed_filter > 0 ? fperiod / speed_filter : 1.0;
+    if (alpha > 1.0) alpha = 1.0;
+    rps += (d / fperiod - rps) * alpha;
+    speed_rps_set(rps);
+
+    double w = waves > 0 ? waves : 0;
+    phase += w * d;
+    phase -= floor(phase);
+    double freq = w * rps;
+    frequency_set(freq);
+
+    double fo = feed_override > 0 ? feed_override : 0;
+    int auto_on = enable && program_running && direction != 0 && feed_per_rev * fo > 0;
+    int manual_dir = manual_z_minus && !manual_z_plus ? -1 : manual_z_plus && !manual_z_minus ? 1 : 0;
+    int manual_on = manual_enable && manual_feeding && !manual_angle_feed && !program_running
+                    && manual_dir != 0 && manual_feed_per_rev * fo > 0;
+    int on = machine_on && (auto_on || manual_on);
+    double feed = (auto_on ? feed_per_rev : manual_feed_per_rev) * fo;
+    double dir = auto_on ? direction : manual_dir;
+
+    if (on) {
+        double want = fabs(r_af * feed);
+        double amax = want;
+        double omega = 2.0 * M_PI * freq;
+        if (omega > 0) {
+            if (acc_limit > 0) amax = fmin(amax, acc_limit / (omega * omega));
+            if (vel_limit > 0) amax = fmin(amax, vel_limit / omega);
+        }
+        if (max_amplitude > 0) amax = fmin(amax, max_amplitude);
+        limited_set(amax < want * 0.999);
+        held = amax;
+        sign = dir < 0 ? 1.0 : -1.0;
+        k = fmin(1.0, k + (ramp_revs > 0 ? d / ramp_revs : 1.0));
+    } else {
+        double by_revs = ramp_revs > 0 ? d / ramp_revs : 1.0;
+        double by_time = decay_time > 0 ? fperiod / decay_time : 1.0;
+        k = fmax(0.0, k - fmax(by_revs, by_time));
+        limited_set(0);
+        if (k == 0) held = 0;
+    }
+
+    double a = k * held;
+    double o = sign * a * (1.0 - cos(2.0 * M_PI * phase));
+    amplitude_set(a);
+    offset_set(o);
+    active_set(o != 0);
+    clear_set(!machine_on);
+}
