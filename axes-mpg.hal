@@ -10,8 +10,6 @@ loadrt ilowpass         names=mpg.lowpass-x,mpg.lowpass-z
 loadrt mux4             names=mux.increment
 loadrt mux2s32          names=x-counts,z-counts
 
-#Get rid of ilowpass and add joint.n.jog-accel-fraction and axis.n.jog-accel-fraction
-
 addf x-counts   servo-thread
 addf z-counts   servo-thread
 addf encoder.capture-position   servo-thread
@@ -30,6 +28,12 @@ setp mpg.lowpass-z.gain  0.07
 
 setp mpg.encoder-x.x4-mode  1
 setp mpg.encoder-z.x4-mode  1
+
+# jog/MPG acceleration = fraction of MAX_ACCELERATION, value set in the INI
+setp axis.x.jog-accel-fraction  [AXIS_X]JOG_ACCEL_FRACTION
+setp axis.z.jog-accel-fraction  [AXIS_Z]JOG_ACCEL_FRACTION
+setp joint.0.jog-accel-fraction [AXIS_X]JOG_ACCEL_FRACTION
+setp joint.1.jog-accel-fraction [AXIS_Z]JOG_ACCEL_FRACTION
 
 # Normally we configure only for axis.[letter]
 # by configuring it for joint.[number], we allow jogging when not homed yet.
