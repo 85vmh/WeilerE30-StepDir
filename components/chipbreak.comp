@@ -29,11 +29,15 @@ axis.N.eoffset-clear.
 A spindle move larger than max-step in one period is taken for a reset of revs (its
 index, at G33) and skipped: the phase and the ramp go on from where they were.
 
+One instance per axis (names=chipbreak.z,chipbreak.x), each on its own axis' external
+offset; on X it is in X's machine units (radius), as the feed it gets is.
+
 Two ways to turn it on. From a program: enable, feed-per-rev and direction, set by the
-G-code (M62 P0, M68 E0, M68 E1), while program-running. By hand: manual-enable - the
-Manual Turning tab's Chipbreak - while the joystick feeds Z alone (manual-feeding, one of
-manual-z-minus / manual-z-plus, not manual-angle-feed) and no program runs, at
-manual-feed-per-rev. Either way the feed is scaled by feed-override, the one in effect.
+G-code (M62 P0, M68 E0, and the axis' direction, M68 E1 for Z), while program-running.
+By hand: manual-enable - the Manual Turning tab's ChipBreak - while the joystick feeds
+this axis alone (manual-feeding, one of manual-minus / manual-plus, not
+manual-angle-feed) and no program runs, at manual-feed-per-rev. Either way the feed is
+scaled by feed-override, the one in effect.
 """;
 
 pin in bool enable "Oscillate (motion.digital-out-00: M62/M64 P0 on, M63/M65 P0 off)";
@@ -41,11 +45,11 @@ pin in bool program_running "And-ed with enable: halui.program.is-running";
 pin in bool machine_on "The machine is on; clear is its opposite";
 pin in real revs "Spindle position, in revolutions (spindle.0.revs)";
 pin in real feed_per_rev "Programmed feed, machine units per revolution (motion.analog-out-00: M68 E0)";
-pin in real direction "The feed along the axis: < 0 toward minus, > 0 toward plus, 0 none - no oscillation (motion.analog-out-01: M68 E1)";
+pin in real direction "The feed along the axis: < 0 toward minus, > 0 toward plus, 0 none - no oscillation (Z: motion.analog-out-01, M68 E1; X: motion.analog-out-02, M68 E2)";
 pin in bool manual_enable "Oscillate when feeding by hand: the Manual Turning tab's Chipbreak (TeachInLathe.joystick.chipbreak)";
 pin in bool manual_feeding "The joystick feeds (weiler-manual-mode.0.feeding)";
-pin in bool manual_z_minus "The joystick moves Z toward minus (weiler-manual-mode.0.jogZMinus)";
-pin in bool manual_z_plus "The joystick moves Z toward plus (weiler-manual-mode.0.jogZPlus)";
+pin in bool manual_minus "The joystick moves this axis toward minus (weiler-manual-mode.0.jogZMinus / jogXMinus)";
+pin in bool manual_plus "The joystick moves this axis toward plus (weiler-manual-mode.0.jogZPlus / jogXPlus)";
 pin in bool manual_angle_feed "The joystick feeds at an angle: no oscillation (TeachInLathe.joystick.is-angle-feed)";
 pin in real manual_feed_per_rev "The feed by hand, units per revolution (TeachInLathe.joystick.feed-per-rev)";
 pin in real feed_override = 1.0 "The feed override in effect, 1 = 100%";
@@ -101,7 +105,7 @@ FUNCTION(_) {
 
     double fo = feed_override > 0 ? feed_override : 0;
     int auto_on = enable && program_running && direction != 0 && feed_per_rev * fo > 0;
-    int manual_dir = manual_z_minus && !manual_z_plus ? -1 : manual_z_plus && !manual_z_minus ? 1 : 0;
+    int manual_dir = manual_minus && !manual_plus ? -1 : manual_plus && !manual_minus ? 1 : 0;
     int manual_on = manual_enable && manual_feeding && !manual_angle_feed && !program_running
                     && manual_dir != 0 && manual_feed_per_rev * fo > 0;
     int on = machine_on && (auto_on || manual_on);

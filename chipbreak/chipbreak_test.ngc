@@ -1,11 +1,11 @@
-(Chip breaking test - chipbreak.hal / chipbreak.0)
+(Chip breaking test - chipbreak.hal / chipbreak.z)
 (Stock Ø40, Z0 on its face, the current loaded tool an OD turning tool, its offsets set.)
 (Three passes 1 mm deep [Ø38, Ø36, Ø34], 30 mm long, f 0.1 mm/rev:)
 (  1 - without oscillation, for reference)
 (  2 - with oscillation, 600 rpm: [CHIPBREAK] R_AF 1, WAVES 0.5 - A 0.1, 5 Hz)
-(  3 - with oscillation, 1200 rpm: 10 Hz - on the E30, ACC_LIMIT 360 lets A be 0.091:)
-(      chipbreak.0.limited comes on, R_AF ~0.9)
-(Watch in halscope: chipbreak.0.offset, axis.z.eoffset, joint.1.f-error, chipbreak.0.limited)
+(  3 - with oscillation, 1200 rpm: 10 Hz - ACC_LIMIT_Z 600 lets A be up to 0.152, so A 0.1 still:)
+(      chipbreak.z.limited stays off; it would come on above ~1480 rpm at f 0.1)
+(Watch in halscope: chipbreak.z.offset, axis.z.eoffset, joint.1.f-error, chipbreak.z.limited)
 
 G18 G21 G7 G90 G40 G80 G95
 G97 S600 M3
@@ -19,8 +19,9 @@ G0 Z2
 
 (2 - with oscillation, 600 rpm)
 G0 X36
-M68 E0 Q0.1        (feed per rev, to chipbreak.0.feed-per-rev)
+M68 E0 Q0.1        (feed per rev, to chipbreak.z.feed-per-rev)
 M68 E1 Q-1         (the feed toward Z-: the oscillation goes toward Z+, never past the cut)
+M68 E2 Q0          (X does not feed: chipbreak.x stays still)
 M62 P0             (on with the next move)
 G1 Z-30 F0.1
 M65 P0             (off once the cut is done)

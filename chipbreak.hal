@@ -1,36 +1,56 @@
-# Chip breaking: an oscillation of Z along the feed, locked to the spindle
-# (components/chipbreak.comp in WeilerE30-StepDir; US 8,240,234 B2), through Z's
-# external offset. Its values are the INI's [CHIPBREAK]; [AXIS_Z]OFFSET_AV_RATIO
-# gives the offset its share of Z's velocity and acceleration.
+# Chip breaking: an oscillation along the feed, locked to the spindle
+# (components/chipbreak.comp in WeilerE30-StepDir; US 8,240,234 B2), one instance per
+# axis - chipbreak.z, chipbreak.x - each through its axis' external offset, always
+# against the feed. Its values are the INI's [CHIPBREAK]; [AXIS_Z] / [AXIS_X]
+# OFFSET_AV_RATIO gives the offset its share of the axis' velocity and acceleration.
 #
 # From G-code:
-#   M68 E0 Q<feed per rev>   motion.analog-out-00 -> feed-per-rev
-#   M68 E1 Q-1 (or Q1)       motion.analog-out-01 -> direction: the feed toward Z- (Z+)
+#   M68 E0 Q<feed per rev>   motion.analog-out-00 -> feed-per-rev (X: per rev on the radius)
+#   M68 E1 Q-1 (or Q1)       motion.analog-out-01 -> chipbreak.z direction: the feed toward Z- (Z+); 0 none
+#   M68 E2 Q-1 (or Q1)       motion.analog-out-02 -> chipbreak.x direction: the feed toward X- (X+); 0 none
 #   M62 P0                   motion.digital-out-00 -> enable, with the next move
-#   G1 Z...                  the cut
+#   G1 Z... (or X...)        the cut
 #   M65 P0                   off, once the cut is done (M65 waits for it)
 #   G4 P0.5                  the amplitude ramps out, the tool comes back onto the cut
-# It oscillates only while the program runs and the machine is on.
+# It oscillates only while the program runs and the machine is on. By hand: weiler_postgui.hal.
 
-loadrt chipbreak
-addf chipbreak.0 servo-thread
+loadrt chipbreak names=chipbreak.z,chipbreak.x
+addf chipbreak.z servo-thread
+addf chipbreak.x servo-thread
 
-net sp.revs                                     =>  chipbreak.0.revs
-net prg.running                                 =>  chipbreak.0.program-running
-net machine-is-on                               =>  chipbreak.0.machine-on
-net chipbreak.enable    motion.digital-out-00   =>  chipbreak.0.enable
-net chipbreak.feed      motion.analog-out-00    =>  chipbreak.0.feed-per-rev
-net chipbreak.dir       motion.analog-out-01    =>  chipbreak.0.direction
+net chipbreak.enable    motion.digital-out-00   =>  chipbreak.z.enable      chipbreak.x.enable
+net chipbreak.feed      motion.analog-out-00    =>  chipbreak.z.feed-per-rev chipbreak.x.feed-per-rev
+net chipbreak.dir-z     motion.analog-out-01    =>  chipbreak.z.direction
+net chipbreak.dir-x     motion.analog-out-02    =>  chipbreak.x.direction
 
-setp chipbreak.0.r-af           [CHIPBREAK]R_AF
-setp chipbreak.0.waves          [CHIPBREAK]WAVES
-setp chipbreak.0.ramp-revs      [CHIPBREAK]RAMP_REVS
-setp chipbreak.0.acc-limit      [CHIPBREAK]ACC_LIMIT
-setp chipbreak.0.vel-limit      [CHIPBREAK]VEL_LIMIT
-setp chipbreak.0.max-amplitude  [CHIPBREAK]MAX_AMPLITUDE
-
+# Z
+net sp.revs                                     =>  chipbreak.z.revs
+net prg.running                                 =>  chipbreak.z.program-running
+net machine-is-on                               =>  chipbreak.z.machine-on
+setp chipbreak.z.r-af           [CHIPBREAK]R_AF
+setp chipbreak.z.waves          [CHIPBREAK]WAVES
+setp chipbreak.z.ramp-revs      [CHIPBREAK]RAMP_REVS
+setp chipbreak.z.acc-limit      [CHIPBREAK]ACC_LIMIT_Z
+setp chipbreak.z.vel-limit      [CHIPBREAK]VEL_LIMIT_Z
+setp chipbreak.z.max-amplitude  [CHIPBREAK]MAX_AMPLITUDE
 # the offset in mm: eoffset-counts is a float in this LinuxCNC
 setp axis.z.eoffset-scale   1.0
 setp axis.z.eoffset-enable  1
-net chipbreak.offset    chipbreak.0.offset      =>  axis.z.eoffset-counts
-net chipbreak.clear     chipbreak.0.clear       =>  axis.z.eoffset-clear
+net chipbreak.offset-z  chipbreak.z.offset   =>  axis.z.eoffset-counts
+net chipbreak.clear-z   chipbreak.z.clear    =>  axis.z.eoffset-clear
+
+# X
+net sp.revs                                     =>  chipbreak.x.revs
+net prg.running                                 =>  chipbreak.x.program-running
+net machine-is-on                               =>  chipbreak.x.machine-on
+setp chipbreak.x.r-af           [CHIPBREAK]R_AF
+setp chipbreak.x.waves          [CHIPBREAK]WAVES
+setp chipbreak.x.ramp-revs      [CHIPBREAK]RAMP_REVS
+setp chipbreak.x.acc-limit      [CHIPBREAK]ACC_LIMIT_X
+setp chipbreak.x.vel-limit      [CHIPBREAK]VEL_LIMIT_X
+setp chipbreak.x.max-amplitude  [CHIPBREAK]MAX_AMPLITUDE
+# the offset in mm: eoffset-counts is a float in this LinuxCNC
+setp axis.x.eoffset-scale   1.0
+setp axis.x.eoffset-enable  1
+net chipbreak.offset-x  chipbreak.x.offset   =>  axis.x.eoffset-counts
+net chipbreak.clear-x   chipbreak.x.clear    =>  axis.x.eoffset-clear

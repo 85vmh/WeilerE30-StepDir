@@ -110,13 +110,15 @@ net offset-correction.apply       TeachInLathe.inspect.correction-apply   =>  mo
 net offset-correction.applied     motion.digital-out-02                   =>  TeachInLathe.inspect.correction-applied
 net tl-inspect-stop               motion.digital-out-03                   =>  TeachInLathe.inspect.at-stop
 
-# Chip breaking by hand (chipbreak.hal): the Manual Turning tab's Chipbreak, while the
-# joystick feeds Z alone and no program runs. The feed override scales the feed both
-# by hand and in a program.
-net app.chipbreak           TeachInLathe.joystick.chipbreak     =>  chipbreak.0.manual-enable
-net mw.feeding                                                  =>  chipbreak.0.manual-feeding
-net jog-z-neg                                                   =>  chipbreak.0.manual-z-minus
-net jog-z-pos                                                   =>  chipbreak.0.manual-z-plus
-net app.is-angle-feed                                           =>  chipbreak.0.manual-angle-feed
-net app.feed-per-rev                                            =>  chipbreak.0.manual-feed-per-rev
-net mw.override-value                                           =>  chipbreak.0.feed-override
+# Chip breaking by hand (chipbreak.hal): the Manual Turning tab's ChipBreak, while the
+# joystick feeds one axis alone and no program runs - chipbreak.z for Z, chipbreak.x for X.
+# The feed override scales the feed both by hand and in a program.
+net app.chipbreak           TeachInLathe.joystick.chipbreak     =>  chipbreak.z.manual-enable       chipbreak.x.manual-enable
+net mw.feeding                                                  =>  chipbreak.z.manual-feeding      chipbreak.x.manual-feeding
+net app.is-angle-feed                                           =>  chipbreak.z.manual-angle-feed   chipbreak.x.manual-angle-feed
+net app.feed-per-rev                                            =>  chipbreak.z.manual-feed-per-rev chipbreak.x.manual-feed-per-rev
+net mw.override-value                                           =>  chipbreak.z.feed-override       chipbreak.x.feed-override
+net jog-z-neg                                                   =>  chipbreak.z.manual-minus
+net jog-z-pos                                                   =>  chipbreak.z.manual-plus
+net jog-x-neg                                                   =>  chipbreak.x.manual-minus
+net jog-x-pos                                                   =>  chipbreak.x.manual-plus
