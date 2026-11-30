@@ -32,6 +32,12 @@ net sp.vel-fb-rpm       =>  weiler-manual-mode.0.spindleRpm
 net app.feed-per-rev    =>  weiler-manual-mode.0.feedPerRev
 net mw.override-value   =>  halui.feed-override.value   =>  weiler-manual-mode.0.feedOverride
 
+# the current workholding's oriented stop (spindle-orient.hal, weiler_orient.comp):
+# on, after every stop the spindle turns to orient-angle (degrees, index referenced);
+# M19 orients on its own angle either way
+net app.orient-on-stop  TeachInLathe.spindle.orient-on-stop =>  weiler-orient.autoEnable
+net app.orient-angle    TeachInLathe.spindle.orient-angle   =>  weiler-orient.stopAngle
+
 net in.joystick-neutral     weiler-manual-mode.0.joystickNeutral
 net in.joystick-x-plus      weiler-manual-mode.0.joystickXPlus   
 net in.joystick-x-minus     weiler-manual-mode.0.joystickXMinus  
